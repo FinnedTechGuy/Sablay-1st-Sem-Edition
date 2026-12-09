@@ -6,8 +6,7 @@
 #define SCREEN_W     960
 #define SCREEN_H     576
 #define HUD_H        64
-#define TILE_SIZE    32
-#define TOTAL_STAGES 5
+#define TOTAL_STAGES 6
 #define TOTAL_PAPERS 7
 #define SAVE_PATH    "save_profile.txt"
 
@@ -41,7 +40,6 @@ typedef enum {
     SFX_COUNT
 } SfxId;
 
-// Player
 typedef struct {
     float x;
     float y;
@@ -63,7 +61,6 @@ typedef struct {
     int stomp_streak;
 } Player;
 
-//Plates 
 typedef struct {
     Rect2D rect;
     bool is_moving;
@@ -94,6 +91,7 @@ typedef struct {
     float base_y;
     float phase;
     bool alive;
+    float stomp_timer;
 } Hazard;
 
 typedef struct {
@@ -120,19 +118,28 @@ typedef struct {
     bool logic_inputs[3];
     Rect2D exit_terminal;
 
-    Platform platforms[12];
+    Platform platforms[20];
     int platform_count;
-    Rect2D ladders[4];
+    Rect2D ladders[6];
     int ladder_count;
     Rect2D crate;
     float crate_vy;
     bool has_crate;
     Plate plates[4];
     int plate_count;
-    Hazard hazards[4];
+    Hazard hazards[6];
     int hazard_count;
     Collectible items[4];
     int item_count;
+
+    float boss_x;
+    float boss_y;
+    float boss_attack_timer;
+    int boss_spawn_tier;
+    int boss_state;        /* 0 = active/throwing, 1 = admitting defeat, 2 = broken down */
+    float boss_anim_timer;
+    int boss_row;          /* 0 = idle, 1 = throw, 2 = defeat */
+    int boss_frame;
 } Stage;
 
 typedef struct {
@@ -151,10 +158,14 @@ typedef struct {
     bool paused;
 
     int best_score;
-    int unlocked_stage;
+    int current_stage;
     int master_volume;
     int sfx_volume;
     float best_gwa;
+
+    float saved_gwa;
+    int saved_score;
+    bool saved_paper_flags[TOTAL_PAPERS];
 
     float entry_gwa;
     int entry_score;
@@ -163,7 +174,6 @@ typedef struct {
 
     int total_score;
     bool paper_flags[TOTAL_PAPERS];
-    float global_timer;
 
     int menu_cursor;
     int settings_cursor;
@@ -178,6 +188,8 @@ typedef struct {
 bool loadProfile(GameState *game, const char *path);
 bool saveProfile(const GameState *game, const char *path);
 void startNewRun(GameState *game, int start_stage);
+void continueSavedRun(GameState *game);
+void saveCheckpoint(GameState *game);
 void retakeCurrentStage(GameState *game);
 void applyPenalty(GameState *game, float gwa_delta, int slip_delta);
 void applyRecovery(GameState *game, float gwa_delta, int points);

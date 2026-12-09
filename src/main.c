@@ -4,26 +4,15 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ---------- Asset & Texture Helpers ---------- */
-
-static Texture2D makePixelTex(Image img) {
-    Texture2D tex = LoadTextureFromImage(img);
-    SetTextureFilter(tex, TEXTURE_FILTER_POINT);
-    UnloadImage(img);
-    return tex;
-}
+/* loading textures and 8bit sound's */
 
 static Texture2D loadFilteredTex(const char *path, int filter) {
+    if (!FileExists(path)) {
+        return (Texture2D){0};
+    }
     Texture2D tex = LoadTexture(path);
     SetTextureFilter(tex, filter);
     return tex;
-}
-
-static Texture2D buildGrassTile(void) {
-    Image img = GenImageColor(16, 16, (Color){126, 78, 44, 255});
-    ImageDrawRectangle(&img, 0, 0, 16, 5, (Color){62, 164, 58, 255});
-    ImageDrawRectangle(&img, 0, 0, 16, 2, (Color){106, 206, 82, 255});
-    return makePixelTex(img);
 }
 
 static Sound makeTone(float start_freq, float end_freq, float duration, int wave_type) {
@@ -58,7 +47,7 @@ static Sound makeTone(float start_freq, float end_freq, float duration, int wave
     return sound;
 }
 
-/* ---------- UI Text & Box Helpers ---------- */
+/* text outlnes and menu boxs */
 
 static void drawOutlinedText(const char *text, int x, int y, int size, Color fg, Color outline) {
     for (int dy = -2; dy <= 2; dy += 2) {
@@ -85,24 +74,16 @@ static void drawMenuOptions(const char **items, int count, int cursor, int y_sta
         int y = y_start + i * gap;
         Color color = (cursor == i) ? highlight : WHITE;
 
-        drawOutlinedText(line, x - 1, y - 1, 26, BLACK, BLACK);
-        drawOutlinedText(line, x + 1, y + 1, 26, BLACK, BLACK);
         drawOutlinedText(line, x, y, 26, color, BLACK);
     }
 }
 
 static void drawSablayBox(Rectangle box) {
-    DrawRectangleRec(box, (Color){123, 17, 19, 255});
-    DrawRectangleLinesEx(box, 4, (Color){244, 196, 48, 255});
-    for (int x = (int)box.x + 8; x < (int)(box.x + box.width) - 12; x += 16) {
-        DrawRectangle(x, (int)box.y + 4, 8, 6, GOLD);
-        DrawRectangle(x + 2, (int)box.y + 5, 4, 4, GREEN);
-        DrawRectangle(x, (int)(box.y + box.height) - 10, 8, 6, GOLD);
-        DrawRectangle(x + 2, (int)(box.y + box.height) - 9, 4, 4, GREEN);
-    }
+    DrawRectangleRec(box, (Color){20, 22, 34, 242});
+    DrawRectangleLinesEx(box, 2, (Color){212, 172, 56, 255});
 }
 
-/* ---------- Screen Input Handlers ---------- */
+/* input handler's for menu and screens */
 
 static void updateMenuInput(GameState *game, bool up, bool down, bool confirm) {
     if (up) {
@@ -122,7 +103,7 @@ static void updateMenuInput(GameState *game, bool up, bool down, bool confirm) {
         startNewRun(game, 1);
         game->scene = SCENE_BRIEFING;
     } else if (game->menu_cursor == 1) {
-        startNewRun(game, game->unlocked_stage);
+        continueSavedRun(game);
         game->scene = SCENE_BRIEFING;
     } else if (game->menu_cursor == 2) {
         game->settings_cursor = 0;
@@ -170,7 +151,7 @@ static void updateSettingsInput(GameState *game, bool audio_ok, bool up, bool do
 }
 
 static void updateGameInput(GameState *game, bool up, bool down, bool confirm, float dt) {
-    Rectangle gear_btn = {SCREEN_W - 44, 12, 36, 36};
+    Rectangle gear_btn = {SCREEN_W - 50, 12, 38, 40};
     bool clicked_gear = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                         CheckCollisionPointRec(GetMousePosition(), gear_btn);
 
@@ -205,6 +186,7 @@ static void updateGameInput(GameState *game, bool up, bool down, bool confirm, f
             game->paused = false;
             retakeCurrentStage(game);
         } else {
+            saveCheckpoint(game);
             game->paused = false;
             game->scene = SCENE_MENU;
         }
@@ -222,9 +204,13 @@ static void updateGameInput(GameState *game, bool up, bool down, bool confirm, f
     updateStageGameplay(game, &input, dt);
 }
 
-/* ---------- Screen Draw Helpers ---------- */
+/* drawing screens, sprites and hud */
 
 static void drawFullBg(Texture2D bg, Color tint) {
+    if (bg.id == 0) {
+        ClearBackground((Color){20, 22, 34, 255});
+        return;
+    }
     Rectangle src = {0, 0, (float)bg.width, (float)bg.height};
     Rectangle dst = {0, 0, SCREEN_W, SCREEN_H};
     DrawTexturePro(bg, src, dst, (Vector2){0, 0}, 0.0f, tint);
@@ -233,18 +219,18 @@ static void drawFullBg(Texture2D bg, Color tint) {
 static void drawMenuScreen(const GameState *game, Texture2D bg) {
     drawFullBg(bg, WHITE);
     const char *options[4] = {"NEW GAME", "CONTINUE", "SETTINGS", "EXIT"};
-    drawMenuOptions(options, 4, game->menu_cursor, 352, 40, GOLD);
+    drawMenuOptions(options, 4, game->menu_cursor, 352, 40, YELLOW);
 
     DrawRectangle(0, SCREEN_H - 44, SCREEN_W, 44, (Color){16, 16, 22, 220});
-    drawOutlinedText(TextFormat("BEST SCORE: %04d", game->best_score), 22, SCREEN_H - 32, 22, GOLD, BLACK);
+    drawOutlinedText(TextFormat("BEST SCORE: %04d", game->best_score), 22, SCREEN_H - 32, 22, WHITE, BLACK);
     const char *gwa_text = TextFormat("GWA: %.2f %s", (double)game->best_gwa, laudeTag(game->best_gwa, true));
-    drawOutlinedText(gwa_text, SCREEN_W - MeasureText(gwa_text, 22) - 22, SCREEN_H - 32, 22, (Color){116, 244, 204, 255}, BLACK);
+    drawOutlinedText(gwa_text, SCREEN_W - MeasureText(gwa_text, 22) - 22, SCREEN_H - 32, 22, WHITE, BLACK);
 }
 
 static void drawSettingsScreen(const GameState *game, Texture2D bg) {
     drawFullBg(bg, (Color){185, 185, 195, 255});
     DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){12, 14, 22, 145});
-    drawCenteredText("AUDIO SETTINGS", 78, 44, GOLD, MAROON);
+    drawCenteredText("AUDIO SETTINGS", 78, 44, YELLOW, BLACK);
 
     DrawRectangle((SCREEN_W - 560) / 2, 164, 560, 240, (Color){20, 22, 34, 225});
     const char *rows[3] = {
@@ -252,65 +238,71 @@ static void drawSettingsScreen(const GameState *game, Texture2D bg) {
         TextFormat("SFX VOLUME:    [ < %3d%% > ]", game->sfx_volume),
         "BACK"
     };
-    drawMenuOptions(rows, 3, game->settings_cursor, 204, 64, GOLD);
-    drawCenteredText("[LEFT / RIGHT]: ADJUST | [ENTER / ESC]: SAVE & EXIT", SCREEN_H - 34, 18, RAYWHITE, BLACK);
+    drawMenuOptions(rows, 3, game->settings_cursor, 204, 64, YELLOW);
+    drawCenteredText("[LEFT / RIGHT]: ADJUST | [ENTER / ESC]: SAVE & EXIT", SCREEN_H - 34, 18, WHITE, BLACK);
 }
 
 static void drawBriefingScreen(const GameState *game, Texture2D bg) {
     drawFullBg(bg, (Color){130, 130, 145, 255});
     drawSablayBox((Rectangle){(SCREEN_W - 680) / 2.0f, 120, 680, 320});
-    DrawRectangle((SCREEN_W - 656) / 2, 138, 656, 284, (Color){24, 24, 34, 245});
 
-    drawCenteredText(TextFormat("COURSE %d OF %d - %s (%s)", game->stage.course_id, TOTAL_STAGES, game->stage.code, game->stage.subtitle), 156, 20, SKYBLUE, BLACK);
-    drawCenteredText(game->stage.title, 196, 26, GOLD, BLACK);
-    drawCenteredText(game->stage.hint, 254, 17, RAYWHITE, BLACK);
-    drawCenteredText(TextFormat("TIME: %.0fs | GRAVITY: %.2fx | GWA: %.2f", (double)game->stage.time_limit, (double)game->stage.gravity_scale, (double)game->isko.gwa), 312, 18, GREEN, BLACK);
-    drawCenteredText("PRESS [ENTER] OR [E] TO BEGIN COURSE", 376, 22, GOLD, BLACK);
+    drawCenteredText(TextFormat("COURSE %d OF %d - %s (%s)", game->stage.course_id, TOTAL_STAGES, game->stage.code, game->stage.subtitle), 156, 20, WHITE, BLACK);
+    drawCenteredText(game->stage.title, 196, 26, YELLOW, BLACK);
+    drawCenteredText(game->stage.hint, 254, 17, WHITE, BLACK);
+    drawCenteredText(TextFormat("TIME: %.0fs | GRAVITY: %.2fx | GWA: %.2f", (double)game->stage.time_limit, (double)game->stage.gravity_scale, (double)game->isko.gwa), 312, 18, WHITE, BLACK);
+    drawCenteredText("PRESS [ENTER] OR [E] TO BEGIN COURSE", 376, 22, YELLOW, BLACK);
 }
 
-static void drawGameScreen(const GameState *game, Texture2D stage_bg[TOTAL_STAGES], Texture2D tile, Texture2D isko[4]) {
+static void drawSheetCell(Texture2D tex, int cols, int rows, int col, int row, Rectangle dst, bool flip_x) {
+    float cw = (float)tex.width / (float)cols;
+    float ch = (float)tex.height / (float)rows;
+    DrawTexturePro(tex,
+                   (Rectangle){(float)col * cw, (float)row * ch, flip_x ? -cw : cw, ch},
+                   dst, (Vector2){0, 0}, 0.0f, WHITE);
+}
+
+static void drawGameScreen(const GameState *game, Texture2D stage_bg[TOTAL_STAGES],
+                           Texture2D isko_sheet, Texture2D boss_tex, Texture2D barrel_tex,
+                           Texture2D orb_tex, Texture2D goomba_tex) {
     const Stage *stage = &game->stage;
     const Player *player = &game->isko;
 
-    bool has_stage_bg = stage->course_id >= 1 &&
-                        stage->course_id <= TOTAL_STAGES &&
-                        stage_bg[stage->course_id - 1].id != 0;
-    if (has_stage_bg) {
-        Texture2D sbg = stage_bg[stage->course_id - 1];
+    Texture2D sbg = stage_bg[stage->course_id - 1];
+    if (sbg.id != 0) {
         DrawTexturePro(sbg, (Rectangle){0, 0, (float)sbg.width, (float)sbg.height},
                        (Rectangle){0, HUD_H, SCREEN_W, SCREEN_H - HUD_H}, (Vector2){0, 0}, 0.0f, WHITE);
-    } else if (stage->course_id == 3) {
-        DrawRectangleGradientV(0, HUD_H, SCREEN_W, SCREEN_H - HUD_H, (Color){222, 214, 194, 255}, (Color){192, 182, 158, 255});
-    } else if (stage->course_id == 4) {
-        DrawRectangleGradientV(0, HUD_H, SCREEN_W, SCREEN_H - HUD_H, (Color){18, 24, 46, 255}, (Color){28, 38, 72, 255});
     } else {
-        DrawRectangleGradientV(0, HUD_H, SCREEN_W, SCREEN_H - HUD_H, (Color){118, 186, 236, 255}, (Color){186, 224, 248, 255});
+        DrawRectangleGradientV(0, HUD_H, SCREEN_W, SCREEN_H - HUD_H, (Color){18, 12, 26, 255}, (Color){36, 16, 28, 255});
     }
 
     if (stage->course_id == 3) {
         DrawRectangle(286, 80, 388, 68, (Color){26, 78, 48, 255});
         DrawRectangleLinesEx((Rectangle){286, 80, 388, 68}, 4, (Color){126, 82, 42, 255});
-        drawCenteredText("x^2 - 5x + 6 = 0", 90, 22, RAYWHITE, BLACK);
-        drawCenteredText("Factor & step on the 2 true roots!", 118, 15, GOLD, BLACK);
+        drawCenteredText("x^2 - 5x + 6 = 0", 90, 22, WHITE, BLACK);
+        drawCenteredText("Factor & step on the 2 true roots!", 118, 15, YELLOW, BLACK);
     } else if (stage->course_id == 4) {
         bool out_ok = evaluateLogicCircuit(stage);
         Color trace = out_ok ? GREEN : RED;
-        DrawRectangle(215, 78, 530, 68, (Color){14, 18, 32, 225});
-        DrawRectangleLinesEx((Rectangle){215, 78, 530, 68}, 3, trace);
-        DrawLineEx((Vector2){745, 112}, (Vector2){888, 112}, 4, trace);
-        DrawLineEx((Vector2){888, 112}, (Vector2){888, 464}, 4, trace);
-        drawCenteredText("OUT = (A AND B) OR (NOT C)", 88, 20, SKYBLUE, BLACK);
-        drawCenteredText(TextFormat("A=%d   B=%d   C=%d   ->   OUT = %d (%s)",
+        DrawRectangle(240, 76, 520, 64, (Color){14, 18, 32, 225});
+        DrawRectangleLinesEx((Rectangle){240, 76, 520, 64}, 3, trace);
+        DrawLineEx((Vector2){240, 108}, (Vector2){78, 108}, 4, trace);
+        drawOutlinedText("OUT = (A AND B) OR (NOT C)", 335, 84, 20, WHITE, BLACK);
+        drawOutlinedText(TextFormat("A=%d   B=%d   C=%d   ->   OUT = %d (%s)",
                                     stage->logic_inputs[0] ? 1 : 0,
                                     stage->logic_inputs[1] ? 1 : 0,
                                     stage->logic_inputs[2] ? 1 : 0,
                                     out_ok ? 1 : 0, out_ok ? "TRUE" : "FALSE"),
-                         116, 17, out_ok ? GREEN : ORANGE, BLACK);
+                         335, 112, 17, out_ok ? YELLOW : WHITE, BLACK);
     }
 
     for (int i = 0; i < stage->platform_count; i++) {
         Platform p = stage->platforms[i];
         Rect2D plat = p.rect;
+        if (stage->course_id == 6 && !p.is_hurdle) {
+            DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, (int)plat.h, (Color){196, 32, 32, 255});
+            DrawRectangleLinesEx((Rectangle){plat.x, plat.y, plat.w, plat.h}, 2, (Color){110, 12, 12, 255});
+            continue;
+        }
         if (p.is_hurdle) {
             DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, (int)plat.h, WHITE);
             DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, 8, RED);
@@ -321,11 +313,10 @@ static void drawGameScreen(const GameState *game, Texture2D stage_bg[TOTAL_STAGE
             DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, 5, SKYBLUE);
             DrawRectangleLinesEx((Rectangle){plat.x, plat.y, plat.w, plat.h}, 2, BLACK);
         } else if (plat.y >= 510.0f) {
-            for (int tx = (int)plat.x; tx < (int)(plat.x + plat.w); tx += TILE_SIZE) {
-                for (int ty = (int)plat.y; ty < (int)(plat.y + plat.h); ty += TILE_SIZE) {
-                    DrawTexturePro(tile, (Rectangle){0, 0, 16, 16}, (Rectangle){(float)tx, (float)ty, TILE_SIZE, TILE_SIZE}, (Vector2){0, 0}, 0.0f, WHITE);
-                }
-            }
+            DrawRectangleRec((Rectangle){plat.x, plat.y, plat.w, plat.h}, (Color){126, 78, 44, 255});
+            DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, 8, (Color){62, 164, 58, 255});
+            DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, 3, (Color){106, 206, 82, 255});
+            DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, 2, BLACK);
         } else {
             DrawRectangleRec((Rectangle){plat.x, plat.y, plat.w, plat.h}, (Color){138, 92, 54, 255});
             DrawRectangle((int)plat.x, (int)plat.y, (int)plat.w, 5, (Color){68, 174, 72, 255});
@@ -350,11 +341,13 @@ static void drawGameScreen(const GameState *game, Texture2D stage_bg[TOTAL_STAGE
         drawOutlinedText(plate->label, (int)plate->rect.x, (int)plate->rect.y - 18, 13, WHITE, BLACK);
     }
 
-    Color exit_color = stage->terminal_online ? GREEN : RED;
-    DrawRectangle((int)stage->exit_terminal.x, (int)stage->exit_terminal.y, 36, 48, (Color){34, 40, 52, 255});
-    DrawRectangleLines((int)stage->exit_terminal.x, (int)stage->exit_terminal.y, 36, 48, exit_color);
-    DrawRectangle((int)stage->exit_terminal.x + 6, (int)stage->exit_terminal.y + 8, 24, 18, exit_color);
-    drawOutlinedText(stage->terminal_online ? "EXIT ON" : "LOCKED", (int)stage->exit_terminal.x - 6, (int)stage->exit_terminal.y - 18, 13, exit_color, BLACK);
+    if (stage->course_id != 6) {
+        Color exit_color = stage->terminal_online ? GREEN : RED;
+        DrawRectangle((int)stage->exit_terminal.x, (int)stage->exit_terminal.y, 36, 48, (Color){34, 40, 52, 255});
+        DrawRectangleLines((int)stage->exit_terminal.x, (int)stage->exit_terminal.y, 36, 48, exit_color);
+        DrawRectangle((int)stage->exit_terminal.x + 6, (int)stage->exit_terminal.y + 8, 24, 18, exit_color);
+        drawOutlinedText(stage->terminal_online ? "EXIT ON" : "LOCKED", (int)stage->exit_terminal.x - 6, (int)stage->exit_terminal.y - 18, 13, stage->terminal_online ? YELLOW : WHITE, BLACK);
+    }
 
     if (stage->has_crate) {
         DrawRectangle((int)stage->crate.x, (int)stage->crate.y, (int)stage->crate.w, (int)stage->crate.h, (Color){178, 116, 54, 255});
@@ -377,72 +370,148 @@ static void drawGameScreen(const GameState *game, Texture2D stage_bg[TOTAL_STAGE
     }
 
     for (int i = 0; i < stage->hazard_count; i++) {
-        if (!stage->hazards[i].alive) continue;
-        Rect2D h = stage->hazards[i].rect;
-        if (stage->hazards[i].kind == 1) {
-            DrawCircle((int)(h.x + 13), (int)(h.y + 13), 12, PURPLE);
+        const Hazard *hz = &stage->hazards[i];
+        if (!hz->alive && hz->stomp_timer <= 0.0f) continue;
+        Rect2D h = hz->rect;
+        if (hz->kind == 1) {
+            if (orb_tex.id != 0) {
+                int frame = ((int)floorf(hz->phase * 5.0f)) % 18;
+                if (frame < 0) frame += 18;
+                drawSheetCell(orb_tex, 6, 3, frame % 6, frame / 6,
+                              (Rectangle){h.x - 3.0f, h.y - 3.0f, h.w + 6.0f, h.h + 6.0f}, false);
+            } else {
+                DrawCircle((int)(h.x + 13), (int)(h.y + 13), 12, PURPLE);
+            }
+        } else if (stage->course_id == 6) {
+            if (barrel_tex.id != 0) {
+                int frame = ((int)floorf(hz->phase * 4.0f)) & 15;
+                if (hz->vx < 0.0f) {
+                    frame = 15 - frame;
+                }
+                drawSheetCell(barrel_tex, 8, 2, frame % 8, frame / 8,
+                              (Rectangle){h.x, h.y, h.w, h.h}, false);
+            } else {
+                float cx = h.x + 10.0f;
+                float cy = h.y + 10.0f;
+                float angle = hz->phase * ((hz->vx >= 0.0f) ? 1.0f : -1.0f);
+                float dx = cosf(angle) * 6.0f;
+                float dy = sinf(angle) * 6.0f;
+                DrawCircle((int)cx, (int)cy, 10, (Color){160, 82, 32, 255});
+                DrawCircleLines((int)cx, (int)cy, 10, (Color){82, 36, 10, 255});
+                DrawLineEx((Vector2){cx - dx, cy - dy}, (Vector2){cx + dx, cy + dy}, 3.0f, GOLD);
+            }
         } else {
-            DrawRectangle((int)h.x + 2, (int)h.y + 2, 22, 14, (Color){148, 56, 36, 255});
-            DrawRectangle((int)h.x + 6, (int)h.y + 16, 14, 10, (Color){224, 188, 142, 255});
+            if (goomba_tex.id != 0) {
+                int row = 1;
+                int col = 0;
+                bool flip_x = (hz->vx < 0.0f);
+                if (hz->stomp_timer > 0.0f) {
+                    row = 2;
+                    flip_x = false;
+                    if (hz->stomp_timer > 0.35f) col = 0;
+                    else if (hz->stomp_timer > 0.20f) col = 1;
+                    else col = 2;
+                } else {
+                    static const int walk_cols[4] = {0, 1, 5, 1};
+                    int step = ((int)floorf(hz->phase * 2.5f)) & 3;
+                    col = walk_cols[step];
+                }
+                drawSheetCell(goomba_tex, 6, 3, col, row,
+                              (Rectangle){h.x - 7.0f, h.y + h.h - 40.0f, 40.0f, 40.0f}, flip_x);
+            } else {
+                DrawRectangle((int)h.x + 2, (int)h.y + 2, 22, 14, (Color){148, 56, 36, 255});
+                DrawRectangle((int)h.x + 6, (int)h.y + 16, 14, 10, (Color){224, 188, 142, 255});
+            }
         }
     }
 
     bool blink_visible = (player->invuln_timer <= 0.0f) || (((int)(player->invuln_timer * 14.0f) % 2) == 0);
     if (blink_visible) {
-        int pose = 0; /* 0 = idle, 1 = run1, 2 = run2, 3 = jump */
-        if (!player->is_grounded && !player->on_ladder) {
-            pose = 3;
-        } else if (player->on_ladder) {
-            pose = (fabsf(player->vy) > 10.0f) ? (1 + player->anim_frame) : 3;
-        } else if (fabsf(player->vx) > 10.0f) {
-            pose = 1 + player->anim_frame;
+        if (isko_sheet.id != 0) {
+            int row = 0;
+            int col = (player->anim_frame / 2) % 4;
+            if (player->invuln_timer > 0.90f) {
+                row = 2;
+                col = 5; /* hurt frame */
+            } else if (!player->is_grounded && !player->on_ladder) {
+                row = 2;
+                if (player->vy < -80.0f) col = 1;
+                else if (player->vy <= 80.0f) col = 2;
+                else col = 3;
+            } else if (player->on_ladder) {
+                if (fabsf(player->vy) > 10.0f) {
+                    row = 1;
+                    col = player->anim_frame % 6;
+                } else {
+                    row = 2;
+                    col = 1;
+                }
+            } else if (fabsf(player->vx) > 10.0f) {
+                row = 1;
+                col = player->anim_frame % 6;
+            }
+            float draw_w = 42.0f;
+            float draw_h = 42.0f;
+            float draw_x = player->x - (draw_w - player->w) * 0.5f;
+            float draw_y = player->y + player->h - draw_h;
+            drawSheetCell(isko_sheet, 6, 3, col, row,
+                          (Rectangle){draw_x, draw_y, draw_w, draw_h}, !player->facing_right);
+        } else {
+            DrawRectangle((int)player->x, (int)player->y, (int)player->w, (int)player->h, SKYBLUE);
+            DrawRectangleLines((int)player->x, (int)player->y, (int)player->w, (int)player->h, BLACK);
         }
+    }
 
-        Texture2D tx = isko[pose];
-        float src_w = player->facing_right ? (float)tx.width : -(float)tx.width;
-        float draw_w = (float)tx.width;
-        float draw_h = (float)tx.height;
-        float draw_x = player->x - (draw_w - player->w) * 0.5f;
-        float draw_y = player->y + player->h - draw_h;
-        DrawTexturePro(tx, (Rectangle){0, 0, src_w, draw_h},
-                       (Rectangle){draw_x, draw_y, draw_w, draw_h}, (Vector2){0, 0}, 0.0f, WHITE);
+    if (stage->course_id == 6) {
+        if (boss_tex.id != 0) {
+            int row = (stage->boss_row < 0) ? 0 : ((stage->boss_row > 2) ? 2 : stage->boss_row);
+            int col = (stage->boss_frame < 0) ? 0 : ((stage->boss_frame > 5) ? 5 : stage->boss_frame);
+            drawSheetCell(boss_tex, 6, 3, col, row,
+                          (Rectangle){stage->boss_x, stage->boss_y, 64.0f, 64.0f}, false);
+        } else {
+            int bx = (int)stage->boss_x;
+            int by = (int)stage->boss_y;
+            DrawRectangle(bx, by + 26, 28, 38, (Color){123, 17, 19, 255});
+            DrawCircle(bx + 14, by + 18, 12, (Color){224, 184, 142, 255});
+            DrawRectangle(bx + 20, by + 32, 20, 16, (Color){148, 76, 30, 255});
+            DrawCircle(bx + 30, by + 40, 8, (Color){180, 96, 38, 255});
+        }
+        if (stage->boss_state == 1) {
+            drawOutlinedText("I ADMIT DEFEAT!", (int)stage->boss_x + 62, (int)stage->boss_y + 12, 14, YELLOW, BLACK);
+        } else if (stage->boss_state == 2) {
+            drawOutlinedText("TOUCH TO PASS!", (int)stage->boss_x - 2, (int)stage->boss_y + 6, 13, YELLOW, BLACK);
+        }
     }
 
     if (stage->banner_timer > 0.0f) {
         DrawRectangle((SCREEN_W - 560) / 2, HUD_H + 8, 560, 28, (Color){12, 14, 22, 200});
-        drawCenteredText(stage->banner, HUD_H + 13, 17, GOLD, BLACK);
+        drawCenteredText(stage->banner, HUD_H + 13, 17, YELLOW, BLACK);
     }
-    drawOutlinedText("WASD/ARROWS: Move | SPACE: Jump | ESC/P: Pause", 20, SCREEN_H - 20, 12, RAYWHITE, BLACK);
+    drawOutlinedText("WASD/ARROWS: Move | SPACE: Jump | ESC/P: Pause", 20, SCREEN_H - 20, 12, WHITE, BLACK);
 
-    /* Top 64px checkerboard HUD */
-    for (int y = 0; y < HUD_H; y += 8) {
-        for (int x = 0; x < SCREEN_W; x += 8) {
-            bool even_tile = ((x / 8 + y / 8) % 2) == 0;
-            Color cell_color = even_tile ? (Color){214, 218, 224, 255} : (Color){196, 202, 210, 255};
-            DrawRectangle(x, y, 8, 8, cell_color);
-        }
-    }
+    /* top 64px hud bar */
+    DrawRectangle(0, 0, SCREEN_W, HUD_H, (Color){24, 26, 36, 255});
 
-    Color gwa_color = GREEN;
-    if (player->gwa > 3.0f) gwa_color = RED;
-    else if (player->gwa > 1.75f) gwa_color = YELLOW;
+    Color gwa_color = (player->gwa > 1.75f) ? YELLOW : WHITE;
+    Color time_color = (stage->time_remaining <= 15.0f) ? YELLOW : WHITE;
+    Color slips_color = (player->slips >= 2) ? YELLOW : WHITE;
 
-    drawOutlinedText(stage->code, 16, 10, 22, (Color){44, 184, 255, 255}, BLACK);
-    drawOutlinedText(stage->subtitle, 16, 36, 16, (Color){76, 218, 255, 255}, BLACK);
-    drawOutlinedText(TextFormat("GWA: %.2f", (double)player->gwa), 146, 10, 20, gwa_color, BLACK);
-    drawOutlinedText(TextFormat("SCORE: %05d", game->total_score), 146, 36, 18, GOLD, BLACK);
-    drawOutlinedText(TextFormat("SLIPS: %d/3", player->slips), 290, 12, 16, (player->slips >= 2) ? RED : WHITE, BLACK);
-    drawCenteredText(TextFormat("TIME: %02ds", (int)ceilf(stage->time_remaining)), 18, 28, GOLD, BLACK);
-    drawOutlinedText(TextFormat("PAPERS: %d/%d", player->papers, TOTAL_PAPERS), SCREEN_W - 216, 20, 22, WHITE, BLACK);
-    DrawCircle(SCREEN_W - 28, 30, 12, DARKGRAY);
-    DrawCircle(SCREEN_W - 28, 30, 5, LIGHTGRAY);
+    drawOutlinedText(stage->code, 20, 21, 22, YELLOW, BLACK);
+    DrawRectangle(130, 16, 2, 32, (Color){50, 54, 72, 255});
+    drawOutlinedText(TextFormat("GWA: %.2f", (double)player->gwa), 152, 22, 20, gwa_color, BLACK);
+    drawOutlinedText(TextFormat("SLIPS: %d/3", player->slips), 274, 22, 20, slips_color, BLACK);
+    drawCenteredText(TextFormat("TIME: %02ds", (int)ceilf(stage->time_remaining)), 20, 24, time_color, BLACK);
+    drawOutlinedText(TextFormat("SCORE: %05d", game->total_score), 576, 22, 20, WHITE, BLACK);
+    drawOutlinedText(TextFormat("PAPERS: %d/%d", player->papers, TOTAL_PAPERS), 750, 22, 20, WHITE, BLACK);
+    DrawRectangle(SCREEN_W - 38, 23, 6, 18, WHITE);
+    DrawRectangle(SCREEN_W - 28, 23, 6, 18, WHITE);
 
     if (game->paused) {
         DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){10, 10, 16, 175});
         drawSablayBox((Rectangle){(SCREEN_W - 340) / 2.0f, 160, 340, 240});
-        drawCenteredText("PAUSED", 184, 30, GOLD, BLACK);
+        drawCenteredText("PAUSED", 184, 30, YELLOW, BLACK);
         const char *pause_opts[4] = {"RESUME", "SETTINGS", "RETRY STAGE", "MAIN MENU"};
-        drawMenuOptions(pause_opts, 4, game->pause_cursor, 236, 36, GOLD);
+        drawMenuOptions(pause_opts, 4, game->pause_cursor, 236, 36, YELLOW);
     }
 }
 
@@ -465,29 +534,21 @@ static void drawGameOverScreen(const GameState *game, Texture2D bg) {
 
     DrawRectangle((SCREEN_W - 320) / 2, 412, 320, 106, BLACK);
     const char *options[2] = {"RETAKE COURSE", "MAIN MENU"};
-    drawMenuOptions(options, 2, game->gameover_cursor, 430, 42, ORANGE);
+    drawMenuOptions(options, 2, game->gameover_cursor, 430, 42, YELLOW);
 }
 
 static void drawVictoryScreen(const GameState *game, Texture2D bg) {
     drawFullBg(bg, WHITE);
-    Color confetti[4] = {MAROON, GOLD, GREEN, SKYBLUE};
-    for (int i = 0; i < 48; i++) {
-        int x = (i * 73 + (int)(game->global_timer * 45.0f)) % SCREEN_W;
-        int y = (i * 47 + (int)(game->global_timer * (60.0f + (float)(i % 5) * 14.0f))) % SCREEN_H;
-        DrawRectangle(x, y, 8, 8, confetti[i % 4]);
-    }
-    DrawRectangle(0, 0, SCREEN_W, 18, MAROON);
-    DrawRectangle(0, 18, SCREEN_W, 6, GOLD);
 
     DrawRectangle(90, 96, SCREEN_W - 180, 356, (Color){16, 18, 28, 200});
-    drawCenteredText("STAGES 1-5 CLEARED!", 126, 44, GOLD, MAROON);
-    drawCenteredText(TextFormat("FINAL GWA: %.2f %s", (double)game->isko.gwa, laudeTag(game->isko.gwa, false)), 196, 28, SKYBLUE, BLACK);
-    drawCenteredText(laudeQuote(game->isko.gwa), 258, 20, RAYWHITE, BLACK);
-    drawCenteredText(TextFormat("Final Score: %06d", game->total_score), 324, 30, GOLD, BLACK);
+    drawCenteredText("STAGES 1-6 CLEARED!", 126, 44, YELLOW, BLACK);
+    drawCenteredText(TextFormat("FINAL GWA: %.2f %s", (double)game->isko.gwa, laudeTag(game->isko.gwa, false)), 196, 28, WHITE, BLACK);
+    drawCenteredText(laudeQuote(game->isko.gwa), 258, 20, WHITE, BLACK);
+    drawCenteredText(TextFormat("Final Score: %06d", game->total_score), 324, 30, YELLOW, BLACK);
     drawCenteredText("PRESS [ENTER] TO RETURN TO MAIN MENU", SCREEN_H - 36, 22, WHITE, BLACK);
 }
 
-/* ---------- Main Entry Point ---------- */
+/* main loop */
 
 int main(int argc, char **argv) {
     bool smoke = (argc > 1 && strcmp(argv[1], "--smoke-test") == 0);
@@ -514,17 +575,16 @@ int main(int argc, char **argv) {
     Texture2D stage_bg[TOTAL_STAGES] = {
         loadFilteredTex("assets/stage1_bg.jpg", TEXTURE_FILTER_BILINEAR),
         loadFilteredTex("assets/stage2_bg.jpg", TEXTURE_FILTER_BILINEAR),
-        loadFilteredTex("assets/stage3_bg.png", TEXTURE_FILTER_BILINEAR),
-        loadFilteredTex("assets/stage4_bg.png", TEXTURE_FILTER_BILINEAR),
-        loadFilteredTex("assets/stage5_bg.png", TEXTURE_FILTER_BILINEAR)
+        loadFilteredTex("assets/stage3_bg.jpg", TEXTURE_FILTER_BILINEAR),
+        loadFilteredTex("assets/stage4_bg.jpg", TEXTURE_FILTER_BILINEAR),
+        loadFilteredTex("assets/stage5_bg.jpg", TEXTURE_FILTER_BILINEAR),
+        loadFilteredTex("assets/stage6_bg.jpg", TEXTURE_FILTER_BILINEAR)
     };
-    Texture2D tile = buildGrassTile();
-    Texture2D isko[4] = {
-        loadFilteredTex("assets/isko_idle.png", TEXTURE_FILTER_POINT),
-        loadFilteredTex("assets/isko_run1.png", TEXTURE_FILTER_POINT),
-        loadFilteredTex("assets/isko_run2.png", TEXTURE_FILTER_POINT),
-        loadFilteredTex("assets/isko_jump.png", TEXTURE_FILTER_POINT)
-    };
+    Texture2D isko_sheet = loadFilteredTex("assets/isko_sheet.png", TEXTURE_FILTER_POINT);
+    Texture2D boss_tex = loadFilteredTex("assets/boss_sheet.png", TEXTURE_FILTER_POINT);
+    Texture2D barrel_tex = loadFilteredTex("assets/barrel_sheet.png", TEXTURE_FILTER_POINT);
+    Texture2D orb_tex = loadFilteredTex("assets/orb_sheet.png", TEXTURE_FILTER_POINT);
+    Texture2D goomba_tex = loadFilteredTex("assets/goomba_sheet.png", TEXTURE_FILTER_POINT);
 
     Sound sfx[SFX_COUNT] = {0};
     if (audio_ok) {
@@ -541,7 +601,6 @@ int main(int argc, char **argv) {
     while (!WindowShouldClose() && !game.should_exit) {
         float dt = GetFrameTime();
         if (dt <= 0.0f) dt = 1.0f / 60.0f;
-        game.global_timer += dt;
 
         bool up = IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W);
         bool down = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S);
@@ -556,6 +615,7 @@ int main(int argc, char **argv) {
                 game.play_sfx[SFX_SELECT] = true;
                 game.scene = SCENE_GAME;
             } else if (IsKeyPressed(KEY_ESCAPE)) {
+                saveCheckpoint(&game);
                 game.scene = SCENE_MENU;
             }
         } else if (game.scene == SCENE_GAME) {
@@ -571,6 +631,7 @@ int main(int argc, char **argv) {
                     retakeCurrentStage(&game);
                     game.scene = SCENE_GAME;
                 } else {
+                    saveCheckpoint(&game);
                     game.scene = SCENE_MENU;
                 }
             }
@@ -592,7 +653,7 @@ int main(int argc, char **argv) {
         if (game.scene == SCENE_MENU) drawMenuScreen(&game, bg);
         else if (game.scene == SCENE_SETTINGS) drawSettingsScreen(&game, bg);
         else if (game.scene == SCENE_BRIEFING) drawBriefingScreen(&game, bg);
-        else if (game.scene == SCENE_GAME) drawGameScreen(&game, stage_bg, tile, isko);
+        else if (game.scene == SCENE_GAME) drawGameScreen(&game, stage_bg, isko_sheet, boss_tex, barrel_tex, orb_tex, goomba_tex);
         else if (game.scene == SCENE_GAMEOVER) drawGameOverScreen(&game, bg);
         else drawVictoryScreen(&game, bg);
         EndDrawing();
@@ -602,14 +663,19 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (!smoke) {
+        saveCheckpoint(&game);
+    }
+
     UnloadTexture(bg);
     for (int i = 0; i < TOTAL_STAGES; i++) {
-        UnloadTexture(stage_bg[i]);
+        if (stage_bg[i].id != 0) UnloadTexture(stage_bg[i]);
     }
-    UnloadTexture(tile);
-    for (int i = 0; i < 4; i++) {
-        UnloadTexture(isko[i]);
-    }
+    if (isko_sheet.id != 0) UnloadTexture(isko_sheet);
+    if (boss_tex.id != 0) UnloadTexture(boss_tex);
+    if (barrel_tex.id != 0) UnloadTexture(barrel_tex);
+    if (orb_tex.id != 0) UnloadTexture(orb_tex);
+    if (goomba_tex.id != 0) UnloadTexture(goomba_tex);
     if (audio_ok) {
         for (int i = 0; i < SFX_COUNT; i++) {
             UnloadSound(sfx[i]);
