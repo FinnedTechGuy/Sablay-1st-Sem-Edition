@@ -232,18 +232,22 @@ static void drawMenuScreen(const GameState *game, Texture2D bg) {
 static void drawReferencesScreen(Texture2D bg) {
     drawFullBg(bg, (Color){185, 185, 195, 255});
     DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){12, 14, 22, 165});
-    drawCenteredText("REFERENCES & CREDITS", 42, 40, YELLOW, BLACK);
+    drawCenteredText("REFERENCES & CREDITS", 22, 36, YELLOW, BLACK);
 
-    drawSablayBox((Rectangle){90, 108, 780, 392});
-    drawOutlinedText("CREATORS", 130, 132, 20, YELLOW, BLACK);
-    drawOutlinedText("- Rhain Winfred B. Cuaton | Lead Backend & Design", 130, 162, 17, WHITE, BLACK);
-    drawOutlinedText("- Jacob Russel L. Carreon | Frontend & UI Programmer", 130, 188, 17, WHITE, BLACK);
-    drawOutlinedText("- Wayne Miguel O. Maceda  | Level & Asset Designer", 130, 214, 17, WHITE, BLACK);
+    drawSablayBox((Rectangle){48, 70, 864, 424});
+    drawOutlinedText("CREATORS", 84, 92, 20, YELLOW, BLACK);
+    drawOutlinedText("- Rhain Winfred B. Cuaton | Lead Backend & Design", 84, 122, 17, WHITE, BLACK);
+    drawOutlinedText("- Jacob Russel L. Carreon | Frontend & UI Programmer", 84, 148, 17, WHITE, BLACK);
+    drawOutlinedText("- Wayne Miguel O. Maceda  | Level & Asset Designer", 84, 174, 17, WHITE, BLACK);
 
-    drawOutlinedText("REFERENCES", 130, 266, 20, YELLOW, BLACK);
-    /* Add reference names here */
+    drawOutlinedText("REFERENCES", 84, 220, 20, YELLOW, BLACK);
+    drawOutlinedText("- Ramon Santamaria (raysan5) - raylib 5.5 & C99 examples", 84, 250, 17, WHITE, BLACK);
+    drawOutlinedText("- Ozzbit Games - Platformer Template (early sprite ref)", 84, 276, 17, WHITE, BLACK);
+    drawOutlinedText("- MSYS2 & GNU Project - UCRT64 GCC, Make & windres", 84, 302, 17, WHITE, BLACK);
+    /* Add extra references below if needed (fits down to y=468) */
 
-    drawCenteredText("[ENTER / E / ESC]: RETURN TO MENU", SCREEN_H - 34, 18, WHITE, BLACK);
+    drawCenteredText("Big thanks to Sir Ultra and Sir Ramirez!", 506, 19, YELLOW, BLACK);
+    drawCenteredText("[ENTER / E / ESC]: RETURN TO MENU", SCREEN_H - 32, 16, WHITE, BLACK);
 }
 
 static void drawSettingsScreen(const GameState *game, Texture2D bg) {
