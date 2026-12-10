@@ -20,6 +20,7 @@ typedef struct {
 typedef enum {
     SCENE_MENU = 0,
     SCENE_SETTINGS,
+    SCENE_REFERENCES,
     SCENE_BRIEFING,
     SCENE_GAME,
     SCENE_GAMEOVER,

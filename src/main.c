@@ -87,11 +87,11 @@ static void drawSablayBox(Rectangle box) {
 
 static void updateMenuInput(GameState *game, bool up, bool down, bool confirm) {
     if (up) {
-        game->menu_cursor = (game->menu_cursor + 3) % 4;
+        game->menu_cursor = (game->menu_cursor + 4) % 5;
         game->play_sfx[SFX_MOVE] = true;
     }
     if (down) {
-        game->menu_cursor = (game->menu_cursor + 1) % 4;
+        game->menu_cursor = (game->menu_cursor + 1) % 5;
         game->play_sfx[SFX_MOVE] = true;
     }
     if (!confirm) {
@@ -109,6 +109,8 @@ static void updateMenuInput(GameState *game, bool up, bool down, bool confirm) {
         game->settings_cursor = 0;
         game->settings_back = SCENE_MENU;
         game->scene = SCENE_SETTINGS;
+    } else if (game->menu_cursor == 3) {
+        game->scene = SCENE_REFERENCES;
     } else {
         game->should_exit = true;
     }
@@ -218,13 +220,30 @@ static void drawFullBg(Texture2D bg, Color tint) {
 
 static void drawMenuScreen(const GameState *game, Texture2D bg) {
     drawFullBg(bg, WHITE);
-    const char *options[4] = {"NEW GAME", "CONTINUE", "SETTINGS", "EXIT"};
-    drawMenuOptions(options, 4, game->menu_cursor, 352, 40, YELLOW);
+    const char *options[5] = {"NEW GAME", "CONTINUE", "SETTINGS", "REFERENCES", "EXIT"};
+    drawMenuOptions(options, 5, game->menu_cursor, 342, 36, YELLOW);
 
     DrawRectangle(0, SCREEN_H - 44, SCREEN_W, 44, (Color){16, 16, 22, 220});
     drawOutlinedText(TextFormat("BEST SCORE: %04d", game->best_score), 22, SCREEN_H - 32, 22, WHITE, BLACK);
     const char *gwa_text = TextFormat("GWA: %.2f %s", (double)game->best_gwa, laudeTag(game->best_gwa, true));
     drawOutlinedText(gwa_text, SCREEN_W - MeasureText(gwa_text, 22) - 22, SCREEN_H - 32, 22, WHITE, BLACK);
+}
+
+static void drawReferencesScreen(Texture2D bg) {
+    drawFullBg(bg, (Color){185, 185, 195, 255});
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){12, 14, 22, 165});
+    drawCenteredText("REFERENCES & CREDITS", 42, 40, YELLOW, BLACK);
+
+    drawSablayBox((Rectangle){90, 108, 780, 392});
+    drawOutlinedText("CREATORS", 130, 132, 20, YELLOW, BLACK);
+    drawOutlinedText("- Rhain Winfred B. Cuaton | Lead Backend & Design", 130, 162, 17, WHITE, BLACK);
+    drawOutlinedText("- Jacob Russel L. Carreon | Frontend & UI Programmer", 130, 188, 17, WHITE, BLACK);
+    drawOutlinedText("- Wayne Miguel O. Maceda  | Level & Asset Designer", 130, 214, 17, WHITE, BLACK);
+
+    drawOutlinedText("REFERENCES", 130, 266, 20, YELLOW, BLACK);
+    /* Add reference names here */
+
+    drawCenteredText("[ENTER / E / ESC]: RETURN TO MENU", SCREEN_H - 34, 18, WHITE, BLACK);
 }
 
 static void drawSettingsScreen(const GameState *game, Texture2D bg) {
@@ -610,6 +629,11 @@ int main(int argc, char **argv) {
             updateMenuInput(&game, up, down, confirm);
         } else if (game.scene == SCENE_SETTINGS) {
             updateSettingsInput(&game, audio_ok, up, down);
+        } else if (game.scene == SCENE_REFERENCES) {
+            if (confirm || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE)) {
+                game.play_sfx[SFX_SELECT] = true;
+                game.scene = SCENE_MENU;
+            }
         } else if (game.scene == SCENE_BRIEFING) {
             if (confirm) {
                 game.play_sfx[SFX_SELECT] = true;
@@ -652,6 +676,7 @@ int main(int argc, char **argv) {
         ClearBackground(BLACK);
         if (game.scene == SCENE_MENU) drawMenuScreen(&game, bg);
         else if (game.scene == SCENE_SETTINGS) drawSettingsScreen(&game, bg);
+        else if (game.scene == SCENE_REFERENCES) drawReferencesScreen(bg);
         else if (game.scene == SCENE_BRIEFING) drawBriefingScreen(&game, bg);
         else if (game.scene == SCENE_GAME) drawGameScreen(&game, stage_bg, isko_sheet, boss_tex, barrel_tex, orb_tex, goomba_tex);
         else if (game.scene == SCENE_GAMEOVER) drawGameOverScreen(&game, bg);
